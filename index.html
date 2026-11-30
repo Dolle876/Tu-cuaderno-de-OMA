@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cuaderno Olímpico</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<style>
+:root{--bg:#f3f1ec;--sf:#fff;--tx:#1d2330;--mu:#6b7280;--ac:#1f4fd8;--ln:#d9d6cd}
+@media(prefers-color-scheme:dark){:root{--bg:#14171f;--sf:#1d212c;--tx:#e8e8ea;--mu:#9aa0ad;--ac:#7ea2ff;--ln:#323847}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 Georgia,serif}
+h1,h2,h3,button,input,select,textarea,nav,.chip{font-family:system-ui,sans-serif}
+h1{font-size:1.4rem;margin:0}h2{font-size:1.2rem;margin:1.1rem 0 .5rem}h3{font-size:1rem;margin:.8rem 0 .4rem}
+nav{display:flex;gap:.5rem;align-items:center;padding:.7rem 1rem;background:var(--sf);border-bottom:1px solid var(--ln);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+main{max-width:940px;margin:0 auto;padding:1rem}
+button,select,input,textarea{font-size:.9rem;border:1px solid var(--ln);background:var(--sf);color:var(--tx);border-radius:6px;padding:.4rem .7rem}
+button{cursor:pointer}button:hover{border-color:var(--ac)}:focus-visible{outline:2px solid var(--ac)}
+button.pr{background:var(--ac);color:#fff;border-color:var(--ac)}
+button.on{border-color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+textarea{width:100%;font-family:ui-monospace,monospace;min-height:110px}
+.box{background:var(--sf);border:1px solid var(--ln);border-radius:8px;padding:.7rem 1rem;margin:.5rem 0}
+.row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.sp{flex:1}
+.item{display:flex;gap:.8rem;align-items:center;cursor:pointer}.item:hover{border-color:var(--ac)}
+.chip{font-size:.75rem;padding:.1rem .5rem;border-radius:99px;color:#fff;white-space:nowrap}
+.mu{color:var(--mu);font-size:.85rem}
+.kb{display:flex;flex-wrap:wrap;gap:3px;margin:.4rem 0}.kb button{padding:.2rem .45rem;min-width:34px}
+.prev{white-space:pre-wrap;min-height:2.2em;padding:.4rem;border:1px dashed var(--ln);border-radius:6px;margin-top:.4rem}
+svg.g{width:100%;border:1px solid var(--ln);border-radius:6px;background:#fff;touch-action:none;display:block}
+svg.g text{font:14px system-ui,sans-serif;fill:#1d2330}
+.stmt{font-size:1.1rem;white-space:pre-wrap}
+.auth{max-width:340px;margin:12vh auto}.auth input{width:100%;margin:.3rem 0}
+.er{color:#d64545;font:.85rem system-ui;min-height:1.3em}
+</style></head><body><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ST={todo:['Sin hacer','#7b8190'],ok:['Bien','#2e9e5b'],bad:['Mal','#d64545'],rev:['Revisar','#c77d00'],done:['Hecho con profe','#3b6fd4']};
+const TN={text:'Texto / LaTeX',draw:'Dibujo',geo:'Geometría'};
+let U=null,D=null,V={v:'home'},EDIT=null,CAT=null;
+const save=()=>localStorage['olim2_'+U]=JSON.stringify(D);
+const math=el=>renderMathInElement(el,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});
+const fmt=t=>esc(t).replace(/\[img:(https?:[^\]\s]+)\]/g,'<img src="$1" alt="fórmula" style="vertical-align:middle;max-height:2.2em;background:#fff">'),ex=t=>esc(t).replace(/\[img:[^\]]*\]/g,'▢');
+const chip=s=>`<span class="chip" style="background:${ST[s][1]}">${ST[s][0]}</span>`;
+const tag=i=>`${esc(i.olim||'Sin olimpiada')}${i.year?' '+i.year:''}${i.num?' · P'+i.num:''}`;
+const find=id=>D.items.find(x=>x.id==id);
+function conf(b,fn){if(b.dataset.c)return fn();b.dataset.c=1;b.dataset.t=b.textContent;b.textContent='¿Seguro?';setTimeout(()=>{delete b.dataset.c;b.textContent=b.dataset.t},3000)}
+function ask(b,l,v,cb){const a=b.querySelector('.ask');a.innerHTML=`<div class="row" style="margin:.4rem 0"><span class="mu">${l}</span><input value="${esc(v)}"><button class="pr">OK</button><button>×</button></div>`;const i=a.querySelector('input'),ok=()=>{const x=i.value;a.innerHTML='';cb(x)};i.focus();a.querySelector('.pr').onclick=ok;i.onkeydown=e=>{if(e.key=='Enter')ok()};a.querySelectorAll('button')[1].onclick=()=>a.innerHTML=''}
+// ---- cuenta ----
+async function hash(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('olim'+s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function auth(reg){const u=$('#u').value.trim(),p=$('#p').value,E=t=>$('#er').textContent=t;if(!u||!p)return E('Completá usuario y contraseña.');
+ const us=JSON.parse(localStorage.olim_users||'{}'),h=await hash(p),ex=us.hasOwnProperty(u);
+ if(reg){if(ex)return E('Ese usuario ya existe.');us[u]=h;localStorage.olim_users=JSON.stringify(us)}else{if(!ex)return E('Ese usuario no existe.');if(us[u]!==h)return E('Contraseña incorrecta.')}login(u)}
+function login(u){U=u;D=JSON.parse(localStorage['olim2_'+u]||'{"items":[],"shared":[]}');localStorage.olim_s=u;go('home')}
+function logout(){delete localStorage.olim_s;U=null;render()}
+async function loadCat(){if(CAT)return;try{CAT=(await(await fetch('catalogo.json')).json()).olimpiadas||[]}catch(e){CAT=[]}}
+function go(v,a){V={...(v=='home'&&V.v=='home'?V:{}),v,a};(v=='cat'?loadCat():Promise.resolve()).then(()=>{render();scrollTo(0,0)})}
+function render(){const A=$('#app');
+ if(!U){A.innerHTML=`<div class="auth"><h1>Cuaderno Olímpico</h1><p class="mu">Practicá, anotá y revisá tus problemas en un solo lugar.</p><input id="u" placeholder="Usuario"><input id="p" type="password" placeholder="Contraseña"><div class="er" id="er"></div><div class="row"><button class="pr" onclick="auth(0)">Entrar</button><button onclick="auth(1)">Crear cuenta</button></div></div>`;return}
+ A.innerHTML=`<nav><h1>Cuaderno Olímpico</h1><button onclick="go('home')">Mi cuaderno</button><button onclick="go('cat')">Catálogo</button><button onclick="go('dash')">Pendientes</button><span class="sp"></span><span class="mu">${esc(U)}</span><button onclick="logout()">Salir</button></nav><main id="m"></main>`;
+ ({home,cat,prob,dash,shared})[V.v]();math($('#m'))}
+// ---- cuaderno ----
+function parse(t){let a=t.trim().split(/\n(?=\s*(?:Problema\s+)?\d+\s*[.)°:\-]\s)/i);if(a.length<2)a=t.trim().split(/\n\s*\n/);return a.map(x=>x.trim().replace(/^(?:Problema\s+)?\d+\s*[.)°:\-]\s*/i,'')).filter(Boolean)}
+function newItem(o){return{st:'todo',notes:'',cells:[],...o}}
+function addCustom(){const p=parse($('#at').value);if(!p.length)return $('#ae').textContent='Pegá algún enunciado primero.';const o=$('#ao').value.trim(),y=+$('#ay').value||0;
+ p.forEach((t,j)=>D.items.push(newItem({id:'u'+Date.now()+'_'+j,text:t,olim:o,year:y,num:p.length>1?j+1:0})));V.add=0;save();render()}
+function delItem(id){D.items=D.items.filter(x=>x.id!=id);save();render()}
+function home(){const m=$('#m'),I=D.items,u=k=>[...new Set(I.map(x=>x[k]).filter(Boolean))],f=V.f||{};
+ const sel=(k,l,o,nm)=>`<select onchange="V.f={...V.f,${k}:this.value};render()"><option value="">${l}</option>${o.map(x=>`<option value="${x}" ${f[k]==x?'selected':''}>${nm?ST[x][0]:x}</option>`).join('')}</select>`;
+ const L=I.filter(x=>(!f.olim||x.olim==f.olim)&&(!f.year||x.year==f.year)&&(!f.st||x.st==f.st)).sort((a,b)=>(a.olim||'').localeCompare(b.olim||'')||b.year-a.year||a.num-b.num);
+ m.innerHTML=`<div class="row"><h2 style="margin:0">Mi cuaderno</h2><span class="sp"></span>${sel('olim','Todas las olimpiadas',u('olim').sort())}${sel('year','Todos los años',u('year').sort((a,b)=>b-a))}${sel('st','Todos los estados',Object.keys(ST),1)}<button class="pr" onclick="V.add=!V.add;render()">+ Agregar problemas</button></div>`+
+ (V.add?`<div class="box"><div class="row"><input id="ao" list="ol" placeholder="Olimpiada (ej: OMA Nacional)"><datalist id="ol">${u('olim').map(x=>`<option value="${esc(x)}">`).join('')}</datalist><input id="ay" type="number" placeholder="Año" style="width:90px"></div><textarea id="at" style="margin:.5rem 0" placeholder="Pegá uno o varios enunciados. Si hay varios, empezá cada uno con '1.', '2.', 'Problema 3'... Podés usar LaTeX con $...$"></textarea><div class="er" id="ae"></div><button class="pr" onclick="addCustom()">Agregar a mi cuaderno</button> <span class="mu">o buscá en el <a href="#" onclick="go('cat');return false">catálogo</a></span></div>`:'')+
+ (L.length?L.map(x=>`<div class="box item" onclick="go('prob','${x.id}')"><div style="flex:1"><div class="mu">${tag(x)}</div><div style="max-height:3.2em;overflow:hidden">${ex(x.text)}</div></div>${chip(x.st)}<button data-t="Borrar" onclick="event.stopPropagation();conf(this,()=>delItem('${x.id}'))">Borrar</button></div>`).join(''):`<p class="mu">${I.length?'Ningún problema coincide con los filtros.':'Tu cuaderno está vacío. Agregá problemas propios o elegilos del catálogo.'}</p>`)}
+// ---- catálogo ----
+const cid=(o,p)=>('c:'+o.nombre+':'+p.anio+':'+p.n).replace(/[^\w:-]/g,'_');
+function cat(){const m=$('#m');
+ if(!CAT.length){m.innerHTML=`<h2>Catálogo</h2><p class="mu">Todavía no hay catálogo cargado. La app lo lee del archivo <b>catalogo.json</b> junto a index.html.</p>`;return}
+ if(V.a==null){m.innerHTML=`<h2>Catálogo de olimpiadas</h2>`+CAT.map((o,i)=>{const mine=o.problemas.filter(p=>find(cid(o,p))),dn=mine.filter(p=>['ok','done'].includes(find(cid(o,p)).st));
+  return`<div class="box item" onclick="go('cat',${i})"><b style="flex:1">${esc(o.nombre)}</b><span class="mu">${o.problemas.length} problemas · ${mine.length} en tu cuaderno · ${dn.length} resueltos</span></div>`}).join('');return}
+ const o=CAT[V.a],ys=[...new Set(o.problemas.map(p=>p.anio))].sort((a,b)=>b-a);
+ m.innerHTML=`<div class="row"><button onclick="go('cat')">← Catálogo</button><h2 style="margin:0">${esc(o.nombre)}</h2><span class="sp"></span><button onclick="document.querySelectorAll('.ck').forEach(c=>c.checked=!c.disabled)">Seleccionar los que me faltan</button><button class="pr" onclick="addCat(${V.a})">Agregar seleccionados a mi cuaderno</button></div>`+
+ ys.map(y=>`<h3>${y}</h3>`+o.problemas.filter(p=>p.anio==y).sort((a,b)=>a.n-b.n).map(p=>{const it=find(cid(o,p));return`<div class="box item" ${it?`onclick="go('prob','${it.id}')"`:''}><input type="checkbox" class="ck" data-i="${cid(o,p)}" ${it?'disabled':''} onclick="event.stopPropagation()"><b>P${p.n}</b><div style="flex:1;max-height:3.2em;overflow:hidden">${ex(p.texto)}</div>${it?chip(it.st):'<span class="mu">no agregado</span>'}</div>`}).join('')).join('')}
+function addCat(i){const o=CAT[i];document.querySelectorAll('.ck:checked').forEach(c=>{const p=o.problemas.find(p=>cid(o,p)==c.dataset.i);if(p&&!find(c.dataset.i))D.items.push(newItem({id:c.dataset.i,text:p.texto,olim:o.nombre,year:p.anio,num:p.n}))});save();render()}
+// ---- problema ----
+const KEYS=[['\\frac{a}{b}','\\frac{|}{}'],['\\sqrt{x}','\\sqrt{|}'],['x^2','^{|}'],['x_i','_{|}'],['\\angle','\\angle '],['\\triangle','\\triangle '],['\\parallel','\\parallel '],['\\perp','\\perp '],['\\cong','\\cong '],['\\sim','\\sim '],['\\equiv','\\equiv '],['\\pmod n','\\pmod{|}'],['\\mid','\\mid '],['\\cdot','\\cdot '],['\\leq','\\leq '],['\\geq','\\geq '],['\\neq','\\neq '],['\\sum','\\sum_{|}^{}'],['\\prod','\\prod_{|}^{}'],['\\binom{n}{k}','\\binom{|}{}'],['\\alpha','\\alpha '],['\\beta','\\beta '],['\\gamma','\\gamma '],['\\theta','\\theta '],['\\pi','\\pi '],['^\\circ','^\\circ '],['\\in','\\in '],['\\forall','\\forall '],['\\exists','\\exists '],['\\Rightarrow','\\Rightarrow '],['\\Leftrightarrow','\\Leftrightarrow '],['\\infty','\\infty '],['\\mathbb{Z}','\\mathbb{Z}'],['\\overline{AB}','\\overline{|}'],['\\text{abc}','\\text{|}']];
+function prob(){const it=find(V.a),m=$('#m'),S=it.st;
+ m.innerHTML=`<div class="row"><button onclick="go('home')">← Mi cuaderno</button><span class="sp"></span><span class="mu">${tag(it)}</span></div><div class="box stmt">${fmt(it.text)}</div>
+ <div class="row">${Object.keys(ST).map(k=>`<button class="${S==k?'on':''}" onclick="find('${it.id}').st='${k}';save();render()">${ST[k][0]}</button>`).join('')}<span class="sp"></span><button onclick="share('${it.id}')">Compartir</button></div>
+ <h2>Solución</h2><div id="cells"></div><div class="row"><button onclick="addCell('text')">+ Texto / LaTeX</button><button onclick="addCell('draw')">+ Dibujo</button><button onclick="addCell('geo')">+ Geometría</button></div>
+ <h3>Notas</h3><textarea id="nt" placeholder="Qué falló, qué preguntarle al profe...">${esc(it.notes)}</textarea>`;
+ $('#nt').oninput=e=>{it.notes=e.target.value;save()};
+ it.cells.forEach((c,i)=>{const d=document.createElement('div');d.className='box';d.innerHTML=`<div class="row" style="margin-bottom:.4rem"><span class="mu">${TN[c.t]}</span><span class="sp"></span><button data-a="u">↑</button><button data-a="d">↓</button><button data-a="x" data-t="✕">✕</button></div><div class="body"></div>`;
+  d.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a,sw=j=>{[it.cells[i],it.cells[j]]=[it.cells[j],it.cells[i]];save();render()};if(a=='u'&&i>0)sw(i-1);if(a=='d'&&i<it.cells.length-1)sw(i+1);if(a=='x')conf(b,()=>{it.cells.splice(i,1);save();render()})});
+  $('#cells').append(d);({text:ed_text,draw:ed_draw,geo:ed_geo})[c.t](c,d.querySelector('.body'))})}
+function addCell(t){const it=find(V.a),c={t};if(t=='text'){c.v='';EDIT=c}it.cells.push(c);save();render()}
+function ed_text(c,b,ro){
+ if(ro||(EDIT!==c&&c.v)){b.innerHTML=`<div class="prev" style="border:0;${ro?'':'cursor:text'}">${esc(c.v)}</div>`;math(b.firstChild);if(!ro)b.firstChild.onclick=()=>{EDIT=c;ed_text(c,b)};return}
+ b.innerHTML=`<div class="kb"></div><textarea placeholder="Escribí texto normal y usá el teclado para insertar símbolos (se ponen entre $...$ automáticamente)."></textarea><div class="prev"></div><button style="margin-top:.4rem">Listo</button>`;
+ const tx=b.querySelector('textarea'),pv=b.querySelector('.prev'),up=()=>{c.v=tx.value;save();pv.textContent=tx.value;math(pv)};tx.value=c.v;tx.oninput=up;up();tx.focus();
+ b.querySelector('button').onclick=()=>{EDIT=null;ed_text(c,b)};
+ KEYS.forEach(([d,ins])=>{const k=document.createElement('button');katex.render(d,k,{throwOnError:false});k.onclick=()=>{const a=tx.selectionStart,inside=((tx.value.slice(0,a).match(/\$/g)||[]).length%2)==1,w=!inside;let t=w?'$'+ins+'$':ins,p=t.indexOf('|');if(p<0)p=w?t.length-1:t.length;tx.setRangeText(t.replace('|',''),a,tx.selectionEnd,'end');tx.selectionStart=tx.selectionEnd=a+p;tx.focus();up()};b.querySelector('.kb').append(k)})}
+// ---- dibujo (vectorial) ----
+function ed_draw(c,b,ro){c.o=c.o||[];let tool='pen',cur=null,dr=null;
+ b.innerHTML=(ro?'':`<div class="row" style="margin-bottom:.4rem">${[['pen','Lápiz'],['line','Recta'],['circ','Círculo'],['text','Texto'],['mv','Mover'],['del','Borrar']].map(([k,n])=>`<button data-k="${k}" class="${k=='pen'?'on':''}">${n}</button>`).join('')}<input type="color" class="co" value="#1d2330"><select class="wd"><option>2</option><option>4</option><option>7</option></select></div><div class="ask"></div>`)+`<svg class="g" viewBox="0 0 900 480"></svg>`;
+ const sv=b.querySelector('svg'),sh=o=>{const a=`stroke="${o.c}" stroke-width="${o.w}" fill="none" stroke-linecap="round" stroke-linejoin="round"`;return o.k=='pen'?`<path d="M${o.p.map(q=>q.join(' ')).join(' L')}" ${a}/>`:o.k=='line'?`<line x1="${o.a[0]}" y1="${o.a[1]}" x2="${o.b[0]}" y2="${o.b[1]}" ${a}/>`:`<circle cx="${o.cx}" cy="${o.cy}" r="${o.r}" ${a}/>`};
+ const R=()=>{sv.innerHTML=c.o.map((o,i)=>`<g data-i="${i}" transform="translate(${o.dx||0} ${o.dy||0})">${o.k=='text'?`<text x="${o.x}" y="${o.y}" style="font-size:22px;fill:${o.c}">${esc(o.s)}</text>`:sh(o)+sh({...o,c:'transparent',w:14}).replace('fill="none"','fill="none" style="pointer-events:stroke"')}</g>`).join('')};R();if(ro)return;
+ const pt=e=>{const r=sv.getBoundingClientRect();return[Math.round((e.clientX-r.left)*900/r.width),Math.round((e.clientY-r.top)*480/r.height)]};
+ b.querySelectorAll('[data-k]').forEach(k=>k.onclick=()=>{tool=k.dataset.k;b.querySelectorAll('[data-k]').forEach(x=>x.classList.toggle('on',x==k))});
+ sv.onpointerdown=e=>{const q=pt(e),w=+b.querySelector('.wd').value,col=b.querySelector('.co').value,g=e.target.closest('[data-i]');
+  if(tool=='mv'||tool=='del'){if(!g)return;const i=+g.dataset.i;if(tool=='del'){c.o.splice(i,1);save();R()}else{dr={o:c.o[i],q};sv.setPointerCapture(e.pointerId)}return}
+  if(tool=='text'){ask(b,'Texto:','',v=>{if(v){c.o.push({k:'text',x:q[0],y:q[1],s:v,c:col});save();R()}});return}
+  sv.setPointerCapture(e.pointerId);cur=tool=='pen'?{k:'pen',c:col,w,p:[q,q]}:tool=='line'?{k:'line',c:col,w,a:q,b:q}:{k:'circ',c:col,w,cx:q[0],cy:q[1],r:0};c.o.push(cur);R()};
+ sv.onpointermove=e=>{const q=pt(e);if(dr){dr.o.dx=(dr.o.dx||0)+q[0]-dr.q[0];dr.o.dy=(dr.o.dy||0)+q[1]-dr.q[1];dr.q=q;R()}else if(cur){if(cur.k=='pen')cur.p.push(q);else if(cur.k=='line')cur.b=q;else cur.r=Math.hypot(q[0]-cur.cx,q[1]-cur.cy);R()}};
+ sv.onpointerup=()=>{if(cur&&((cur.k=='circ'&&cur.r<3)||(cur.k=='line'&&cur.a[0]==cur.b[0]&&cur.a[1]==cur.b[1])))c.o.pop();cur=dr=null;save();R()}}
+// ---- geometría ----
+function ed_geo(c,b,ro){const G=c.g=c.g||{p:[],s:[],a:[],c:[]};G.c=G.c||[];let tool='p',sel=[],drag=-1;
+ const T=[['p','Punto'],['s','Segmento'],['c','Circunferencia'],['pe','Perpendicular'],['pa','Paralela'],['md','Punto medio'],['l','Longitud / incógnita'],['t','Marca igual'],['a','Ángulo'],['m','Mover'],['x','Borrar']];
+ const H={p:'Click para crear un punto.',s:'Click en dos puntos.',c:'Click en el centro y luego en un punto de la circunferencia.',pe:'Click en un punto y luego en un segmento: baja la perpendicular.',pa:'Click en un punto y luego en un segmento: traza la paralela por ese punto.',md:'Click en un segmento: crea su punto medio.',l:'Click en un segmento y escribí su medida o incógnita.',t:'Click en un segmento: marca lados iguales (1 a 3 rayitas).',a:'Click en 3 puntos: extremo, vértice, extremo. Después escribí el valor.',m:'Arrastrá puntos.',x:'Click en un punto, segmento, círculo o ángulo para borrarlo.'};
+ b.innerHTML=(ro?'':`<div class="row" id="tb" style="margin-bottom:.3rem">${T.map(([k,n])=>`<button data-k="${k}" class="${k=='p'?'on':''}">${n}</button>`).join('')}</div><div class="mu hint"></div><div class="ask"></div>`)+`<svg class="g" viewBox="0 0 600 400"></svg>`;
+ const sv=b.querySelector('svg'),P=i=>G.p[i],ds=(a,z)=>Math.hypot(a.x-z.x,a.y-z.y),nm=()=>{for(let k=0;;k++){const n=String.fromCharCode(65+k%26)+(k>=26?Math.floor(k/26):'');if(!G.p.some(p=>p.n==n))return n}};
+ function draw(){let h='';
+  G.c.forEach(q=>h+=`<circle cx="${P(q.c).x}" cy="${P(q.c).y}" r="${ds(P(q.c),P(q.p))}" fill="none" stroke="#1d2330" stroke-width="2"/>`);
+  G.s.forEach(s=>{const a=P(s.a),z=P(s.b),mx=(a.x+z.x)/2,my=(a.y+z.y)/2,L=ds(a,z)||1,nx=-(z.y-a.y)/L,ny=(z.x-a.x)/L;h+=`<line x1="${a.x}" y1="${a.y}" x2="${z.x}" y2="${z.y}" stroke="#1d2330" stroke-width="2"/>`;
+   for(let k=0;k<s.t;k++){const o=(k-(s.t-1)/2)*6;h+=`<line x1="${mx-ny*o-nx*6}" y1="${my+nx*o-ny*6}" x2="${mx-ny*o+nx*6}" y2="${my+nx*o+ny*6}" stroke="#d64545" stroke-width="2"/>`}
+   if(s.l)h+=`<text x="${mx+nx*16-s.l.length*3.5}" y="${my+ny*16+5}" style="fill:#1f4fd8">${esc(s.l)}</text>`});
+  G.a.forEach(g=>{const v=P(g.v),a1=Math.atan2(P(g.a).y-v.y,P(g.a).x-v.x),a2=Math.atan2(P(g.b).y-v.y,P(g.b).x-v.x);let d=a2-a1;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+   if(g.sq){const r=12,u=[Math.cos(a1)*r,Math.sin(a1)*r],w=[Math.cos(a2)*r,Math.sin(a2)*r];h+=`<path d="M${v.x+u[0]} ${v.y+u[1]} L${v.x+u[0]+w[0]} ${v.y+u[1]+w[1]} L${v.x+w[0]} ${v.y+w[1]}" fill="none" stroke="#c77d00" stroke-width="2"/>`;return}
+   const r=24,q=t=>[v.x+r*Math.cos(t),v.y+r*Math.sin(t)],mid=a1+d/2;h+=`<path d="M${q(a1)} A${r} ${r} 0 0 ${d>0?1:0} ${q(a2)}" fill="none" stroke="#c77d00" stroke-width="2"/>`;
+   if(g.l)h+=`<text x="${v.x+(r+14)*Math.cos(mid)-g.l.length*3.5}" y="${v.y+(r+14)*Math.sin(mid)+5}" style="fill:#c77d00">${esc(g.l)}</text>`});
+  G.p.forEach((p,i)=>h+=`<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="${sel.includes(i)?'#d64545':'#1d2330'}"/><text x="${p.x+7}" y="${p.y-7}">${esc(p.n)}</text>`);
+  sv.innerHTML=h;if(!ro){save();b.querySelector('.hint').textContent=H[tool]}}
+ const near=(x,y)=>{let r=-1,m=14;G.p.forEach((p,i)=>{const d=Math.hypot(p.x-x,p.y-y);if(d<m){m=d;r=i}});return r};
+ const nseg=(x,y)=>{let r=-1,m=9;G.s.forEach((s,i)=>{const a=P(s.a),z=P(s.b),L2=(z.x-a.x)**2+(z.y-a.y)**2||1,t=Math.max(0,Math.min(1,((x-a.x)*(z.x-a.x)+(y-a.y)*(z.y-a.y))/L2)),d=Math.hypot(x-a.x-t*(z.x-a.x),y-a.y-t*(z.y-a.y));if(d<m){m=d;r=i}});return r};
+ const del=i=>{G.p.splice(i,1);const f=k=>k>i?k-1:k;G.s=G.s.filter(s=>s.a!=i&&s.b!=i).map(s=>({...s,a:f(s.a),b:f(s.b)}));G.a=G.a.filter(g=>g.a!=i&&g.b!=i&&g.v!=i).map(g=>({...g,a:f(g.a),b:f(g.b),v:f(g.v)}));G.c=G.c.filter(q=>q.c!=i&&q.p!=i).map(q=>({c:f(q.c),p:f(q.p)}))};
+ if(ro){draw();return}
+ sv.onpointerdown=e=>{const r=sv.getBoundingClientRect(),x=(e.clientX-r.left)*600/r.width,y=(e.clientY-r.top)*400/r.height,i=near(x,y);
+  if(tool=='p')G.p.push({x,y,n:nm()});
+  else if(tool=='m'){if(i>=0){drag=i;sv.setPointerCapture(e.pointerId)}}
+  else if(tool=='s'||tool=='a'||tool=='c'){if(i>=0&&!sel.includes(i)){sel.push(i);
+    if(tool=='s'&&sel.length==2){if(!G.s.some(s=>(s.a==sel[0]&&s.b==sel[1])||(s.a==sel[1]&&s.b==sel[0])))G.s.push({a:sel[0],b:sel[1],l:'',t:0});sel=[]}
+    else if(tool=='c'&&sel.length==2){G.c.push({c:sel[0],p:sel[1]});sel=[]}
+    else if(tool=='a'&&sel.length==3){const g={a:sel[0],v:sel[1],b:sel[2],l:''};sel=[];G.a.push(g);draw();ask(b,'Valor del ángulo (60°, α, x):','',v=>{g.l=v;draw()});return}}}
+  else if(tool=='pe'||tool=='pa'){if(!sel.length){if(i>=0)sel=[i]}else{const k=nseg(x,y);if(k>=0){const s=G.s[k],A=P(s.a),B=P(s.b),Q=P(sel[0]),dx=B.x-A.x,dy=B.y-A.y;
+    if(tool=='pe'){const t=((Q.x-A.x)*dx+(Q.y-A.y)*dy)/(dx*dx+dy*dy||1);G.p.push({x:A.x+t*dx,y:A.y+t*dy,n:nm()});const f=G.p.length-1;G.s.push({a:sel[0],b:f,l:'',t:0});G.a.push({a:sel[0],v:f,b:ds(P(f),A)>ds(P(f),B)?s.a:s.b,l:'',sq:1})}
+    else{G.p.push({x:Q.x+dx,y:Q.y+dy,n:nm()});G.s.push({a:sel[0],b:G.p.length-1,l:'',t:0})}sel=[]}}}
+  else if(tool=='md'){const k=nseg(x,y);if(k>=0){const A=P(G.s[k].a),B=P(G.s[k].b);G.p.push({x:(A.x+B.x)/2,y:(A.y+B.y)/2,n:nm()})}}
+  else if(tool=='t'){const k=nseg(x,y);if(k>=0)G.s[k].t=(G.s[k].t+1)%4}
+  else if(tool=='l'){const k=nseg(x,y);if(k>=0){const s=G.s[k];ask(b,'Medida o incógnita:',s.l,v=>{s.l=v;draw()})}}
+  else if(tool=='x'){if(i>=0)del(i);else{const k=nseg(x,y);if(k>=0)G.s.splice(k,1);else{const q=G.c.findIndex(q=>Math.abs(Math.hypot(x-P(q.c).x,y-P(q.c).y)-ds(P(q.c),P(q.p)))<9);if(q>=0)G.c.splice(q,1);else{const w=G.a.findIndex(g=>Math.hypot(P(g.v).x-x,P(g.v).y-y)<40);if(w>=0)G.a.splice(w,1)}}}}
+  draw()};
+ sv.onpointermove=e=>{if(drag>=0){const r=sv.getBoundingClientRect();G.p[drag].x=(e.clientX-r.left)*600/r.width;G.p[drag].y=(e.clientY-r.top)*400/r.height;draw()}};
+ sv.onpointerup=()=>drag=-1;
+ b.querySelectorAll('#tb button').forEach(k=>k.onclick=()=>{tool=k.dataset.k;sel=[];b.querySelectorAll('#tb button').forEach(x=>x.classList.toggle('on',x==k));draw()});draw()}
+// ---- compartir / pendientes ----
+function share(id){const it=find(id),c=btoa(unescape(encodeURIComponent(JSON.stringify({from:U,title:tag(it),text:it.text,cells:it.cells}))));
+ const m=$('#m'),d=document.createElement('div');d.className='box';d.innerHTML=`<div class="mu">Copiá este código y mandáselo a quien quieras que revise tu solución:</div><textarea readonly style="min-height:50px">${c}</textarea>`;m.prepend(d);d.querySelector('textarea').select();navigator.clipboard&&navigator.clipboard.writeText(c).catch(()=>{})}
+function dash(){const m=$('#m'),L=D.items.filter(x=>x.st=='bad'||x.st=='rev');
+ m.innerHTML=`<h2>Para ver con el profe</h2>`+(L.length?L.map(x=>`<div class="box"><div class="row"><b>${tag(x)}</b>${chip(x.st)}<span class="sp"></span><button onclick="go('prob','${x.id}')">Abrir</button><button class="pr" onclick="find('${x.id}').st='done';save();render()">Marcar como hecho</button></div><div style="max-height:3.2em;overflow:hidden">${ex(x.text)}</div>${x.notes?`<div class="mu">Nota: ${esc(x.notes)}</div>`:''}</div>`).join(''):'<p class="mu">Nada pendiente. Los problemas en "Mal" o "Revisar" aparecen acá.</p>')+
+ `<h2>Soluciones recibidas</h2>`+(D.shared.length?D.shared.map((x,i)=>`<div class="box item" onclick="go('shared',${i})"><div style="flex:1"><b>${esc(x.title)}</b><div class="mu">de ${esc(x.from)}</div></div><button data-t="Borrar" onclick="event.stopPropagation();conf(this,()=>{D.shared.splice(${i},1);save();render()})">Borrar</button></div>`).join(''):'<p class="mu">Todavía no recibiste ninguna.</p>')+
+ `<div class="box"><textarea id="cd" style="min-height:60px" placeholder="Pegá acá el código de una solución compartida"></textarea><div class="er" id="ce"></div><button class="pr" onclick="recv()">Importar solución</button></div>`}
+function recv(){try{const o=JSON.parse(decodeURIComponent(escape(atob($('#cd').value.trim()))));o.comment='';D.shared.push(o);save();render()}catch(e){$('#ce').textContent='Código inválido.'}}
+function shared(){const x=D.shared[V.a],m=$('#m');
+ m.innerHTML=`<button onclick="go('dash')">← Volver</button><h2>${esc(x.title)} <span class="mu">de ${esc(x.from)}</span></h2><div class="box stmt">${fmt(x.text)}</div><h3>Solución</h3><div id="cells"></div><h3>Tu comentario</h3><textarea id="cm" placeholder="Correcciones, dudas, sugerencias...">${esc(x.comment||'')}</textarea>`;
+ $('#cm').oninput=e=>{x.comment=e.target.value;save()};
+ x.cells.forEach(c=>{const d=document.createElement('div');d.className='box';$('#cells').append(d);({text:ed_text,draw:ed_draw,geo:ed_geo})[c.t](c,d,1)})}
+if(localStorage.olim_s)login(localStorage.olim_s);else render();
+</script></body></html>

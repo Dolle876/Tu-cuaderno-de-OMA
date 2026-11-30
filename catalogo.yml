@@ -1,0 +1,26 @@
+name: Generar catalogo
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests beautifulsoup4 pypdf playwright && playwright install --with-deps chromium
+      - run: python generar_catalogo.py --listar
+      - run: python generar_catalogo.py
+      - name: Guardar catalogo.json en el repositorio
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add catalogo.json links_encontrados.txt
+          git commit -m "Actualizar catalogo.json" || echo "Sin cambios"
+          git push
