@@ -88,9 +88,24 @@ def clasificar(url):
     return None
 
 def descubrir():
-    soup = BeautifulSoup(requests.get(INDICE, timeout=60, headers={"User-Agent": "Mozilla/5.0"}).text, "html.parser")
-    urls = sorted({urljoin(INDICE, a["href"]) for a in soup.find_all("a", href=True)})
-    return [(u, clasificar(u)) for u in urls]
+    """Lee el índice y, si hay subpáginas, también las recorre (hasta 80)."""
+    H = {"User-Agent": "Mozilla/5.0"}
+    vistas, cola, res = set(), [INDICE], []
+    while cola and len(vistas) < 80:
+        pag = cola.pop(0)
+        if pag in vistas: continue
+        vistas.add(pag)
+        try: soup = BeautifulSoup(requests.get(pag, timeout=60, headers=H).text, "html.parser")
+        except Exception as e: print("No pude leer", pag, e); continue
+        for a in soup.find_all("a", href=True):
+            u = urljoin(pag, a["href"]).split("#")[0]
+            if u in vistas or any(u == r[0] for r in res): continue
+            c = clasificar(u)
+            if c: res.append((u, c))
+            elif u.lower().endswith((".htm", ".html", "/")) and "oma.org.ar" in u and "enunciados" in unquote(u).lower(): cola.append(u)
+            elif u.lower().endswith((".pdf", ".htm", ".html", ".doc")): res.append((u, None))
+    print(len(vistas), "páginas recorridas")
+    return sorted(res)
 
 def main():
     filtro = sys.argv[sys.argv.index("--fuente") + 1].lower() if "--fuente" in sys.argv else ""
